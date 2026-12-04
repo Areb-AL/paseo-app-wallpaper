@@ -484,6 +484,8 @@ function measure(): number {
 }
 
 export interface BackgroundController {
+  /** Vrai si cette copie du plugin est celle qui affiche le fond (une seule par fenêtre). */
+  active(): boolean;
   /** Pose le fond ; url est l'URL locale (blob:) du fichier décrit par view.media. */
   apply(view: BackgroundView, url: string): void;
   /** Renvoie la structure des grands blocs (mise au point). */
@@ -491,8 +493,23 @@ export interface BackgroundController {
   stop(): void;
 }
 
-export function createBackground(): BackgroundController {
-  if (!isWeb()) return { apply: () => {}, probe: () => "pas de page web (mobile)", stop: () => {} };
+/**
+ * Paseo installe le plugin une fois par serveur connecté (Mac, serveur distant…), et en remet une copie
+ * à chaque changement de connexion : plusieurs copies tournent dans la même fenêtre. Une seule affiche
+ * le fond ; les autres attendent leur tour dans cette file, partagée par la fenêtre.
+ */
+interface Owner { wake(): void }
+function owners(): Owner[] {
+  const g = globalThis as { __appWallpaperOwners?: Owner[] };
+  return (g.__appWallpaperOwners ??= []);
+}
+
+/** onWake : appelé quand cette copie prend le relais d'une autre (elle doit alors redemander le fond). */
+export function createBackground(onWake: () => void = () => {}): BackgroundController {
+  if (!isWeb()) return { active: () => false, apply: () => {}, probe: () => "pas de page web (mobile)", stop: () => {} };
+  const me: Owner = { wake: onWake };
+  owners().push(me);
+  const isActive = () => owners()[0] === me;
   let video: VideoEl | undefined;
   // Vider vraiment le lecteur : sans src ni load(), il garde ses images décodées en mémoire un moment.
   const removeMedia = () => {
@@ -516,6 +533,9 @@ export function createBackground(): BackgroundController {
   let shadePanels = true;
   let focusMode: "blur" | "dim" | "off" = "blur";
   let glass = 0;
+  // Valeurs des dégradés et voiles, réécrites à chaque analyse : une autre copie du plugin
+  // (un autre serveur Paseo, ou une reconnexion) peut les effacer de <html> en s'arrêtant.
+  let shadeVars: Array<[string, string]> = [];
   let glassBox: El | undefined;
   let frame = 0;
   let timer = 0;
@@ -527,10 +547,11 @@ export function createBackground(): BackgroundController {
     timer = 0;
     lastPass = Date.now();
     if (!style) return;
+    const html = document.documentElement;
+    for (const [name, value] of shadeVars) html.style.setProperty(name, value);
     const side = measure();
     const root = document.getElementById("root") ?? document.body;
     const { rightSide, chats } = clearLayout(root, side, shadePanels);
-    const html = document.documentElement;
     html.style.setProperty("--aw-rside", rightSide + "px");
     // Mode concentration : aucune conversation à l'écran.
     if (focusMode !== "off" && chats.length === 0) html.setAttribute(FOCUS, focusMode);
@@ -585,11 +606,15 @@ export function createBackground(): BackgroundController {
     glassBox = undefined;
     removeMedia();
     document.removeEventListener("visibilitychange", onVisibility);
-    document.documentElement.removeAttribute(FOCUS);
     imageKey = "";
     styleKey = "";
     imageSize = undefined;
     objectUrl = "";
+    shadeVars = [];
+    // Une autre copie du plugin affiche encore un fond (plugin installé sur plusieurs serveurs,
+    // ou nouvelle copie après une reconnexion) : on ne touche pas à ce qu'elle partage avec nous.
+    if (document.querySelector(`#${STYLE_ID}`)) return;
+    document.documentElement.removeAttribute(FOCUS);
     for (const attr of [CLEAR, SHADE]) {
       const marked = document.querySelectorAll(`[${attr}]`);
       for (let i = 0; i < marked.length; i++) marked[i].removeAttribute(attr);
@@ -599,19 +624,24 @@ export function createBackground(): BackgroundController {
   };
 
   return {
+    active: isActive,
     apply(view, url) {
+      if (!isActive()) return teardown();
       if (!view.enabled || !view.media || !url) return teardown();
       const isVideo = view.media.kind === "video";
       const html = document.documentElement;
-      html.style.setProperty("--aw-left", String(view.leftShade));
-      html.style.setProperty("--aw-bottom", String(view.bottomShade));
-      html.style.setProperty("--aw-right", String(view.rightShade));
-      html.style.setProperty("--aw-dim", String(view.dim));
-      html.style.setProperty("--aw-panel", String(view.panelShade));
+      shadeVars = [
+        ["--aw-left", String(view.leftShade)],
+        ["--aw-bottom", String(view.bottomShade)],
+        ["--aw-right", String(view.rightShade)],
+        ["--aw-dim", String(view.dim)],
+        ["--aw-panel", String(view.panelShade)],
+        ["--aw-glass", String(view.glass)],
+      ];
+      for (const [name, value] of shadeVars) html.style.setProperty(name, value);
       shadePanels = view.panelShade > 0;
       focusMode = view.focus;
       glass = view.glass;
-      html.style.setProperty("--aw-glass", String(view.glass));
       // Deux clés : le fichier lui-même et l'apparence (style à reconstruire).
       const fileKey = view.media.key + ":" + (view.portrait ? "p" : "l");
       const lookKey = [fileKey, view.fit, view.motion, view.focal, view.brightness, view.saturation, view.imageBlur].join(":");
@@ -695,6 +725,14 @@ export function createBackground(): BackgroundController {
       report.push(`composer ${composer ? JSON.stringify(composer) : "absent"}`);
       return report.join("\n");
     },
-    stop: teardown,
+    stop() {
+      const list = owners();
+      const wasActive = list[0] === me;
+      const index = list.indexOf(me);
+      if (index >= 0) list.splice(index, 1);
+      teardown();
+      // La copie suivante prend le relais et affiche le fond à son tour.
+      if (wasActive && list.length > 0) list[0].wake();
+    },
   };
 }
