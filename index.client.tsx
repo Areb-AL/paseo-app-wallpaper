@@ -9,7 +9,8 @@ import { getBackground, mediaChunk, probeLayout, type BackgroundView } from "./s
 const PROBE = false;
 
 export default function contribute(client: PluginClientContext) {
-  const background = createBackground();
+  // Quand une autre copie du plugin s'arrête, celle-ci reprend le fond : on le redemande.
+  const background = createBackground(() => refresh());
   try {
     setAppLocale(client.i18n?.locale ?? "en");
   } catch {
@@ -61,7 +62,8 @@ export default function contribute(client: PluginClientContext) {
         rotationTimer = undefined;
         if (view.nextChangeAt) rotationTimer = setTimeout(refresh, Math.max(1000, view.nextChangeAt - Date.now() + 500));
         if (view.error) console.warn("[app-wallpaper]", view.error);
-        if (!view.enabled || !view.media) {
+        // Une autre copie (autre serveur) affiche déjà le fond : rien à télécharger ici.
+        if (!view.enabled || !view.media || !background.active()) {
           // Rien à afficher : on libère aussi le fichier gardé en mémoire.
           background.apply(view, "");
           for (const url of downloaded.values()) revokeObjectUrl(url);
