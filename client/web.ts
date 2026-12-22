@@ -6,6 +6,8 @@
  * Fragile par nature : Paseo n'a pas d'API pour le fond, ce code s'appuie sur la page de l'appli.
  * Sur iPhone et Android il n'y a pas de page : tout est désactivé.
  */
+import { wallpaperShader } from "./shader";
+import { setLastError } from "./state";
 import { Platform } from "react-native";
 import type { BackgroundView } from "../shared/background";
 
@@ -91,7 +93,7 @@ declare function requestAnimationFrame(cb: () => void): number;
 declare function cancelAnimationFrame(id: number): void;
 declare function setTimeout(cb: () => void, ms: number): number;
 declare function clearTimeout(id: number): void;
-declare function getComputedStyle(el: El): { backgroundColor: string; visibility: string; opacity: string };
+declare function getComputedStyle(el: El): { backgroundColor: string; borderRadius: string; display: string; visibility: string; opacity: string };
 declare const MutationObserver: new (cb: () => void) => {
   observe(target: El, options: { childList: boolean; subtree: boolean }): void;
   disconnect(): void;
@@ -105,7 +107,8 @@ const CLEAR = "data-aw-clear";
 const SHADE = "data-aw-shade";
 const CHAT = '[data-testid="agent-chat-scroll"]';
 // Pages de réglages : leurs cartes ont déjà un fond, un voile y ferait un rectangle sombre.
-const SETTINGS = '[data-testid="settings-detail-pane"], [data-testid="settings-sidebar"]';
+const PAGE = "data-aw-settings-page";
+const SETTINGS = '[data-testid="settings-detail-pane"], [data-testid="settings-sidebar"], #aw-settings';
 const SIDEBAR_HANDLE = '[data-testid="left-sidebar-resize-handle"]';
 const COMPOSER = '[data-testid="message-input-root"]';
 // Fenêtres, menus et popovers gardent leur fond : on ne touche qu'à la mise en page.
@@ -177,9 +180,12 @@ export const isPortraitWindow = () => isWeb() && window.innerHeight > window.inn
 export function watchOrientation(onChange: (portrait: boolean) => void): () => void {
   if (!isWeb()) return () => {};
   let current = isPortraitWindow();
+  let screen = screenPixels();
   const listener = () => {
     const next = isPortraitWindow();
-    if (next !== current) {
+    const size = screenPixels();
+    if (next !== current || size.width !== screen.width || size.height !== screen.height) {
+      screen = size;
       current = next;
       onChange(next);
     }
@@ -190,14 +196,23 @@ export function watchOrientation(onChange: (portrait: boolean) => void): () => v
 
 export const isWeb = () => Platform.OS === "web" && typeof document !== "undefined";
 
-/** Assemble des morceaux base64 en une URL locale (blob:) ; sans data URL, donc sans limite de 2 Mo. */
-export function chunksToObjectUrl(chunks: string[], mime: string): string {
-  const parts: Uint8Array[] = chunks.map((data) => {
-    const binary = atob(data);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    return bytes;
-  });
+export function screenPixels() {
+  const ratio = window.devicePixelRatio || 1;
+  const pixels = (value: number) => Math.min(32768, Math.max(1, Math.round(value * ratio)));
+  return { width: pixels(window.screen.width || window.innerWidth), height: pixels(window.screen.height || window.innerHeight) };
+}
+
+// Décoder chaque réponse avant de demander la suivante.
+export function decodeChunk(data: string): Uint8Array {
+  const native = (Uint8Array as { fromBase64?: (s: string) => Uint8Array }).fromBase64;
+  if (native) return native(data);
+  const binary = atob(data);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+export function chunksToObjectUrl(parts: Uint8Array[], mime: string): string {
   return URL.createObjectURL(new Blob(parts, { type: mime }));
 }
 
@@ -242,7 +257,7 @@ function css(view: BackgroundView, imageUrl: string, isVideo: boolean): string {
   const duration = view.motion === "medium" ? 40 : 90;
   const motion = view.motion === "off"
     ? ""
-    : `animation: aw-drift ${duration}s ease-in-out infinite alternate; will-change: transform; backface-visibility: hidden; transform: translate3d(0, 0, 0);`;
+    : `animation: aw-drift ${duration}s ease-in-out infinite alternate; animation-play-state: var(--aw-play, running); will-change: transform; backface-visibility: hidden; transform: translate3d(0, 0, 0);`;
   // Marge pour que les bords ne se voient jamais pendant le mouvement ou avec le flou.
   const bleed = view.motion !== "off" || view.imageBlur > 0 ? "-4%" : "0";
   return `
@@ -291,7 +306,13 @@ body::after {
   50% { transform: translate3d(-1.2%, 0.8%, 0) scale3d(1.05, 1.05, 1); }
   100% { transform: translate3d(1.2%, -0.8%, 0) scale3d(1.08, 1.08, 1); }
 }
-[${CLEAR}] { background-color: transparent !important; }
+[${CLEAR}]:not(:is(${SETTINGS}), :is(${SETTINGS}) *) { background-color: transparent !important; }
+/* Seul le fond de page s'efface. Les cartes et leurs commandes gardent le thème de Paseo. */
+[data-testid="settings-detail-pane"],
+[data-testid="settings-sidebar"],
+[data-testid="settings-detail-pane"] [${PAGE}] {
+  background-color: transparent !important;
+}
 [${SHADE}] { background-color: rgb(0 0 0 / var(--aw-panel)) !important; }
 /* Mode concentration : écrans sans conversation. */
 body::before {
@@ -316,11 +337,7 @@ html[${FOCUS}="dim"] body::before { opacity: 1; background: rgb(0 0 0 / 0.55); }
   z-index: -1;
   pointer-events: none;
 }
-/*
- * Flou progressif : trois couches empilées, chacune masquée par un dégradé (bords → centre).
- * Une couche de flou léger et large, une de flou fort et resserrée, puis le voile sombre.
- * Le passage du net au flou se fait donc en douceur, sur les côtés et en haut.
- */
+/* Un seul flou progressif et un voile au-dessus. */
 #${GLASS_ID} > div > div {
   position: absolute;
   inset: 0;
@@ -328,18 +345,12 @@ html[${FOCUS}="dim"] body::before { opacity: 1; background: rgb(0 0 0 / 0.55); }
   mask-composite: intersect;
 }
 #${GLASS_ID} > div > div:nth-child(1) {
-  backdrop-filter: blur(5px) saturate(0.95);
-  -webkit-backdrop-filter: blur(5px) saturate(0.95);
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 18%, #000 82%, transparent), linear-gradient(to bottom, transparent, #000 140px);
-  mask-image: linear-gradient(to right, transparent, #000 18%, #000 82%, transparent), linear-gradient(to bottom, transparent, #000 140px);
-}
-#${GLASS_ID} > div > div:nth-child(2) {
-  backdrop-filter: blur(22px) saturate(0.9);
-  -webkit-backdrop-filter: blur(22px) saturate(0.9);
+  backdrop-filter: blur(18px) saturate(0.9);
+  -webkit-backdrop-filter: blur(18px) saturate(0.9);
   -webkit-mask-image: linear-gradient(to right, transparent 6%, #000 32%, #000 68%, transparent 94%), linear-gradient(to bottom, transparent 60px, #000 260px);
   mask-image: linear-gradient(to right, transparent 6%, #000 32%, #000 68%, transparent 94%), linear-gradient(to bottom, transparent 60px, #000 260px);
 }
-#${GLASS_ID} > div > div:nth-child(3) {
+#${GLASS_ID} > div > div:nth-child(2) {
   background: rgb(0 0 0 / var(--aw-glass, 0));
   -webkit-mask-image: linear-gradient(to right, transparent, #000 22%, #000 78%, transparent), linear-gradient(to bottom, transparent, #000 180px);
   mask-image: linear-gradient(to right, transparent, #000 22%, #000 78%, transparent), linear-gradient(to bottom, transparent, #000 180px);
@@ -357,6 +368,41 @@ function opaque(color: string): boolean {
   if (!match) return true;
   const parts = match[1].split(/[\s,/]+/).filter(Boolean);
   return parts.length < 4 || Number(parts[3]) > 0.05;
+}
+
+// Les pages natives ajoutent leurs propres conteneurs de défilement dans le panneau.
+// Traverser les couches pleine largeur, sans toucher aux cartes ni à leur contenu.
+function clearSettingsPages() {
+  const pages = new Set<El>();
+  const panes = document.querySelectorAll('[data-testid="settings-detail-pane"]');
+  for (let i = 0; i < panes.length; i++) {
+    const pane = panes[i];
+    const bounds = pane.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) continue;
+    const visit = (node: El, depth: number) => {
+      if (depth > 18) return;
+      for (let j = 0; j < node.children.length; j++) {
+        const child = node.children[j];
+        if (child.matches(FLOATING) || child.id === "aw-settings") continue;
+        const r = child.getBoundingClientRect();
+        if (!r.width && !r.height) {
+          if (getComputedStyle(child).display === "contents") visit(child, depth + 1);
+          continue;
+        }
+        if (r.width < bounds.width * 0.9 || r.height < bounds.height * 0.65) continue;
+        const style = getComputedStyle(child);
+        if (parseFloat(style.borderRadius) > 0) continue;
+        if (opaque(style.backgroundColor) || child.getAttribute(PAGE) !== null) {
+          pages.add(child);
+          if (child.getAttribute(PAGE) === null) child.setAttribute(PAGE, "");
+        }
+        visit(child, depth + 1);
+      }
+    };
+    visit(pane, 0);
+  }
+  const marked = document.querySelectorAll(`[${PAGE}]`);
+  for (let i=0;i<marked.length;i++) if (!pages.has(marked[i])) marked[i].removeAttribute(PAGE);
 }
 
 /**
@@ -383,7 +429,8 @@ function clearLayout(root: El, side: number, shadePanels: boolean, report?: stri
     if (depth > 60) return;
     for (let i = 0; i < el.children.length; i++) {
       const child = el.children[i];
-      if (child.id === STYLE_ID) continue;
+      // Les réglages conservent leurs surfaces natives, y compris les cartes du plugin.
+      if (child.id === STYLE_ID || child.matches(SETTINGS)) continue;
       const r = child.getBoundingClientRect();
       // Blocs sans boîte (display: contents, écrans en attente) : on regarde dedans sans y toucher.
       if (r.width === 0 && r.height === 0) {
@@ -426,6 +473,7 @@ function clearLayout(root: El, side: number, shadePanels: boolean, report?: stri
       walk(child, depth + 1, inShade || shade);
     }
   };
+  clearSettingsPages();
   walk(root, 0, false);
   // Un panneau qui contient désormais une conversation (ou a disparu) perd son voile.
   const marked = document.querySelectorAll(`[${SHADE}]`);
@@ -510,9 +558,19 @@ export function createBackground(onWake: () => void = () => {}): BackgroundContr
   const me: Owner = { wake: onWake };
   owners().push(me);
   const isActive = () => owners()[0] === me;
+  let shader: ReturnType<typeof wallpaperShader> | undefined;
   let video: VideoEl | undefined;
+  let pendingImage: Image | undefined;
   // Vider vraiment le lecteur : sans src ni load(), il garde ses images décodées en mémoire un moment.
   const removeMedia = () => {
+    shader?.stop();
+    shader = undefined;
+    imageSize = undefined;
+    if (pendingImage) {
+      pendingImage.onload = null;
+      pendingImage.src = "";
+      pendingImage = undefined;
+    }
     if (!video) return;
     video.pause();
     video.removeAttribute("src");
@@ -522,6 +580,9 @@ export function createBackground(onWake: () => void = () => {}): BackgroundContr
   };
   // Vidéo en pause quand la fenêtre est cachée ou réduite, pour économiser la batterie.
   const onVisibility = () => {
+    const hidden = document.visibilityState === "hidden";
+    document.documentElement.style.setProperty("--aw-play", hidden ? "paused" : "running");
+    if (!hidden) schedule();
     if (!video) return;
     if (document.visibilityState === "hidden") video.pause();
     else video.play().catch(() => {});
@@ -546,7 +607,7 @@ export function createBackground(onWake: () => void = () => {}): BackgroundContr
     frame = 0;
     timer = 0;
     lastPass = Date.now();
-    if (!style) return;
+    if (!style || document.visibilityState === "hidden") return;
     const html = document.documentElement;
     for (const [name, value] of shadeVars) html.style.setProperty(name, value);
     const side = measure();
@@ -568,7 +629,7 @@ export function createBackground(onWake: () => void = () => {}): BackgroundContr
     }
     while (glassBox.childElementCount < columns.length) {
       const pane = document.createElement("div");
-      for (let layer = 0; layer < 3; layer++) pane.appendChild(document.createElement("div"));
+      for (let layer = 0; layer < 2; layer++) pane.appendChild(document.createElement("div"));
       glassBox.appendChild(pane);
     }
     while (glassBox.childElementCount > columns.length) glassBox.children[glassBox.childElementCount - 1].remove();
@@ -581,10 +642,10 @@ export function createBackground(onWake: () => void = () => {}): BackgroundContr
     });
   };
 
-  // Pendant qu'un agent écrit, la page change sans arrêt : une analyse toutes les 200 ms suffit.
+  // Pendant qu'un agent écrit, la page change sans arrêt : une analyse toutes les 400 ms suffit.
   const schedule = () => {
-    if (frame || timer) return;
-    const wait = 200 - (Date.now() - lastPass);
+    if (frame || timer || document.visibilityState === "hidden") return;
+    const wait = 400 - (Date.now() - lastPass);
     if (wait <= 0) frame = requestAnimationFrame(pass);
     else timer = setTimeout(() => {
       timer = 0;
@@ -615,20 +676,20 @@ export function createBackground(onWake: () => void = () => {}): BackgroundContr
     // ou nouvelle copie après une reconnexion) : on ne touche pas à ce qu'elle partage avec nous.
     if (document.querySelector(`#${STYLE_ID}`)) return;
     document.documentElement.removeAttribute(FOCUS);
-    for (const attr of [CLEAR, SHADE]) {
+    for (const attr of [CLEAR, SHADE, PAGE]) {
       const marked = document.querySelectorAll(`[${attr}]`);
       for (let i = 0; i < marked.length; i++) marked[i].removeAttribute(attr);
     }
     const html = document.documentElement;
-    for (const name of ["--aw-side", "--aw-composer", "--aw-left", "--aw-right", "--aw-rside", "--aw-bottom", "--aw-dim", "--aw-panel", "--aw-glass"]) html.style.removeProperty(name);
+    for (const name of ["--aw-play", "--aw-side", "--aw-composer", "--aw-left", "--aw-right", "--aw-rside", "--aw-bottom", "--aw-dim", "--aw-panel", "--aw-glass"]) html.style.removeProperty(name);
   };
 
   return {
     active: isActive,
     apply(view, url) {
       if (!isActive()) return teardown();
-      if (!view.enabled || !view.media || !url) return teardown();
-      const isVideo = view.media.kind === "video";
+      if (!view.enabled || (!view.shader && (!view.media || !url))) return teardown();
+      const isVideo = view.media?.kind === "video";
       const html = document.documentElement;
       shadeVars = [
         ["--aw-left", String(view.leftShade)],
@@ -643,7 +704,7 @@ export function createBackground(onWake: () => void = () => {}): BackgroundContr
       focusMode = view.focus;
       glass = view.glass;
       // Deux clés : le fichier lui-même et l'apparence (style à reconstruire).
-      const fileKey = view.media.key + ":" + (view.portrait ? "p" : "l");
+      const fileKey = view.shader ? "shader:" + JSON.stringify(view.shader) : view.media!.key + ":" + (view.portrait ? "p" : "l");
       const lookKey = [fileKey, view.fit, view.motion, view.focal, view.brightness, view.saturation, view.imageBlur].join(":");
       if (!style) {
         style = document.createElement("style");
@@ -654,19 +715,23 @@ export function createBackground(onWake: () => void = () => {}): BackgroundContr
         observer = mo;
         window.addEventListener("resize", schedule);
         document.addEventListener("visibilitychange", onVisibility);
+        onVisibility();
       }
       if (fileKey !== imageKey) {
         // Les URL appartiennent au téléchargeur (index.client.tsx), qui les libère.
         objectUrl = url;
-        if (isVideo) {
-          removeMedia();
+        removeMedia();
+        if (view.shader) {
+          shader = wallpaperShader(view.shader);
+        } else if (isVideo) {
           const source = document.createElement("video");
           source.setAttribute("id", VIDEO_ID);
           source.muted = true;
           source.loop = true;
-          source.autoplay = true;
+          source.autoplay = document.visibilityState !== "hidden";
           source.playsInline = true;
           source.addEventListener("loadedmetadata", () => {
+            if (source !== video) return;
             imageSize = { width: source.videoWidth, height: source.videoHeight, fit: view.fit };
           });
           video = source;
@@ -674,10 +739,11 @@ export function createBackground(onWake: () => void = () => {}): BackgroundContr
           source.src = url;
           if (document.visibilityState !== "hidden") source.play().catch(() => {});
         } else {
-          removeMedia();
           const probe = new Image();
+          pendingImage = probe;
           probe.onload = () => {
             imageSize = { width: probe.naturalWidth, height: probe.naturalHeight, fit: view.fit };
+            pendingImage = undefined;
             probe.onload = null;
             probe.src = "";
           };
@@ -685,9 +751,10 @@ export function createBackground(onWake: () => void = () => {}): BackgroundContr
         }
         imageKey = fileKey;
       }
+      if (shader && !shader.supported) setLastError("WebGL unavailable / WebGL indisponible");
       if (imageSize) imageSize = { ...imageSize, fit: view.fit };
       if (lookKey !== styleKey) {
-        style.textContent = css(view, objectUrl, isVideo);
+        style.textContent = css(view, objectUrl, isVideo || !!view.shader);
         styleKey = lookKey;
       }
       schedule();

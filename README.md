@@ -43,6 +43,44 @@ for long chats. Swap the image whenever you like; the readability stays.
 - **Pick a file** — choose the image with your device's file picker; no path to type.
 - **One click away** — an *App Wallpaper* entry in the sidebar opens the settings.
 
+### Animated backgrounds
+
+Open **App Wallpaper → Animated backgrounds → Browse shaders**. Browse 25 local shaders, including 20 community recipes from [21st.dev](https://21st.dev/community/shaders). Filter by color or favorites. Selecting a tile previews the original palette. Use the dropdown to keep a custom palette while switching. Only the selected preview animates. No 21st account or network request is needed at runtime.
+
+Click the preview to enlarge it. Automatic follows the window aspect ratio. The other formats simulate different screens in the preview only. Smoke reacts to pointer movement. Choose a zoom level (100% uses the original recipe), palette, speed and frame rate, then select **Apply**. The preview runs at up to 15 FPS. Every preset shares the same scheduler. New configurations default to 15 FPS at up to 0.52 MP on AC power. At 30 and 60 FPS the resolution decreases to keep the pixel budget constant. Battery power, unknown power status or manual energy saver limits rendering to 10 FPS at 0.29 MP. Use **Slow down after** to choose 10 seconds, 30 seconds, 1, 2 or 5 minutes, or **Never** (default) to maintain the active frame rate. After the selected idle delay, the cap drops to 4 FPS on AC or 2 FPS in energy saver. Hidden and unfocused windows pause. Reduced motion displays a still frame. A visible preview pauses the wallpaper behind it. A static gradient is available without WebGL.
+
+Rotation follows the clock across devices. With no favorites it cycles through the entire catalog, otherwise select at least two favorites. **Restore** switches back to the previous image, gallery or video while retaining applied shader preferences.
+
+To run the optional rendering tests with Chrome installed, run `npm install --no-save --package-lock=false esbuild playwright` and `node tests/shaders.cjs` from the plugin directory.
+
+### Adding a shader
+
+Add a stable key to `shared/catalog.ts`. Import your WebGL1 fragment string there. The picker, favorites, rotation and power controls use this registry automatically. For a simple shader, follow this example inside the catalog object.
+
+```ts
+mist: {
+  name: "Mist",
+  colors: ["071731", "153253", "358994", "CEF5EE"],
+  fragment: `precision mediump float;
+    uniform vec4 u_scene;
+    uniform vec3 u_colors[4];
+    void main() {
+      vec2 p = (gl_FragCoord.xy - 0.5 * u_scene.xy) / (u_scene.y * u_scene.w);
+      float t = u_scene.z;
+      float wave = 0.5 + 0.5 * sin(p.x * 4.0 + t + sin(p.y * 5.0 - t));
+      gl_FragColor = vec4(mix(u_colors[0], u_colors[2], wave), 1.0);
+    }`,
+},
+```
+
+For 21st.dev recipes, use the packed vectors and optional pointer settings shown in Smoke. Keep all rendering and listeners in the shared engine. Run `npm run typecheck` and `paseo plugin reload app-wallpaper` after adding the entry.
+
+### Memory use on macOS
+
+For opaque 8-bit RGB PNGs over 4 MiB, the Mac hosting Paseo uses sips to create a quality-92 JPEG sized for the display, with extra room for motion. The original stays untouched. The sharpness indicator measures the displayed copy. Animated or transparent PNGs keep their original format. If conversion fails, the plugin serves the original.
+
+Copies are stored under `$PASEO_HOME/cache/app-wallpaper` (by default `~/.paseo/cache/app-wallpaper`). Recent copies can remain after a wallpaper is removed. You can clear this folder while the plugin is stopped.
+
 ## 📸 Screenshots
 
 | Chats, Kanban and side panels | Settings |
@@ -186,3 +224,7 @@ screenshot when something looks wrong.
 ## 📄 License
 
 [MIT](LICENSE) © Areb ([@Areb-AL](https://github.com/Areb-AL))
+
+Community sources and author credits are listed in `shared/community.ts`. After adding a preset, assign its color family in `client/ShaderGallery.tsx` and run `node tests/thumbnails.cjs` to regenerate the static WebP previews.
+
+Use **Import shader** to paste the full **Copy prompt** text from 21st.dev. The importer matches supported packed WebGL1 effects against bundled shaders and stores only validated settings (up to 50 imports). Custom GLSL and JavaScript are never executed from pasted text. Review the still image, name the shader, then add it to the gallery. Select **Apply** to change the wallpaper. Thumbnails are cached on the device and fall back to the palette when unavailable.

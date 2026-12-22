@@ -1,4 +1,4 @@
-import { appendFile, mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, join } from "node:path";
 import { MAX_IMAGE_BYTES } from "../shared/background";
 import { MIME, PLUGIN_ID, paseoHome } from "./background";
@@ -53,13 +53,7 @@ export async function finishUpload() {
     throw new Error("aw:upload_incomplete|");
   }
   const dir = dataDir();
-  // On ne garde que le dernier fichier principal et le dernier fichier vertical ;
-  // ceux de la galerie s'accumulent jusqu'à ce qu'on les retire.
-  if (upload.prefix !== "gallery-") {
-    for (const entry of await readdir(dir)) {
-      if (entry.startsWith(upload.prefix)) await rm(join(dir, entry), { force: true });
-    }
-  }
+  // L'ancien fichier peut aussi être dans la galerie. Le client le retire après sauvegarde.
   const path = join(dir, `${upload.prefix}${Date.now()}${upload.ext}`);
   await rename(upload.temp, path);
   return { path };
