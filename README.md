@@ -272,5 +272,35 @@ screenshot when something looks wrong.
 
 [MIT](LICENSE) © Areb ([@Areb-AL](https://github.com/Areb-AL))
 
-Bundled community shaders come from [21st.dev](https://21st.dev/community/shaders); each one is
-credited to its author in `shared/catalog.ts` and `shared/community.ts`, with a link to its page.
+The MIT license covers the plugin's own code. It does **not** cover the community shaders listed
+below (`shared/community.ts`, `shared/packed.ts` and the `violet`, `smoke` and `silk` entries of `shared/catalog.ts`, and their still previews in `client/shaderThumbs.ts`): they belong to their
+authors and are used under the [21st.dev terms](https://21st.dev/terms), with credit and a link to
+each original page. To reuse them, go to their pages on 21st.dev. Authors who want a shader
+removed can open an issue, and it will be taken out in the next version.
+
+### Shader credits
+
+| Shader | Author | Page |
+| --- | --- | --- |
+| Violet Swirl | [@serafimcloud](https://21st.dev/@serafimcloud) | [21st.dev](https://21st.dev/community/shaders/violet-swirl-b81565f8-59b7-4860-93cb-bb6e4d950458) |
+| Prism Aurora Veil | [@moonshot](https://21st.dev/@moonshot) | [21st.dev](https://21st.dev/community/shaders/prism-aurora-veil-dcd811aa-ef33-45cf-8969-29da25d84f81) |
+| Warmth Ripple | [@serafimcloud](https://21st.dev/@serafimcloud) | [21st.dev](https://21st.dev/community/shaders/warmth-ripple-4e121c2b-b059-4f05-83f5-a1626b294cad) |
+| Prism Fluted Orb | [@moonshot](https://21st.dev/@moonshot) | [21st.dev](https://21st.dev/community/shaders/prism-fluted-orb-1b5436e4-62d2-44ae-a2b8-8c51d0f3e3c2) |
+| Prism Liquid Chrome | [@moonshot](https://21st.dev/@moonshot) | [21st.dev](https://21st.dev/community/shaders/prism-liquid-chrome-d22d6caf-1d3f-4d58-aceb-9fc00eae3ac2) |
+| Electric Aura | [@serafimcloud](https://21st.dev/@serafimcloud) | [21st.dev](https://21st.dev/community/shaders/electric-aura-6105754a-2b84-4ac3-914d-3f6f51d0546c) |
+| Prism Sliced Light | [@moonshot](https://21st.dev/@moonshot) | [21st.dev](https://21st.dev/community/shaders/prism-sliced-light-4a180869-91e1-40e0-8464-2fabf9e007a6) |
+| Ocean Swirl | [@serafimcloud](https://21st.dev/@serafimcloud) | [21st.dev](https://21st.dev/community/shaders/ocean-swirl-dbe14abd-9770-4493-85cf-3bb10be6228a) |
+| Prism Grain Mesh | [@moonshot](https://21st.dev/@moonshot) | [21st.dev](https://21st.dev/community/shaders/prism-grain-mesh-e1495759-e041-4bac-bf86-41458f85ef29) |
+| Molten Cells | [@serafimcloud](https://21st.dev/@serafimcloud) | [21st.dev](https://21st.dev/community/shaders/molten-cells-399f42a5-1bb9-4343-9300-24789ee9dd4e) |
+| Prism Dot Matrix | [@moonshot](https://21st.dev/@moonshot) | [21st.dev](https://21st.dev/community/shaders/prism-dot-matrix-df7f7c45-fcab-4c69-addf-f740f330a256) |
+| Prism Folded Paper | [@moonshot](https://21st.dev/@moonshot) | [21st.dev](https://21st.dev/community/shaders/prism-folded-paper-50800fcf-a389-4770-9fe7-8aa97b065d68) |
+| Crimson Veil | [@serafimcloud](https://21st.dev/@serafimcloud) | [21st.dev](https://21st.dev/community/shaders/crimson-veil-d73083f2-d0f0-4ad2-9bee-57429d4fd1e7) |
+| Prism Light Pillars | [@moonshot](https://21st.dev/@moonshot) | [21st.dev](https://21st.dev/community/shaders/prism-light-pillars-4a22fd98-9bab-4e67-8c2c-04c71b78a666) |
+| Prism Caustic Pool | [@moonshot](https://21st.dev/@moonshot) | [21st.dev](https://21st.dev/community/shaders/prism-caustic-pool-54dc7d15-5f87-4132-8f7c-6310f57613e7) |
+| Kinetic Ink Warp | [@shehryarali8709](https://21st.dev/@shehryarali8709) | [21st.dev](https://21st.dev/community/shaders/kinetic-ink-warp-6238986a-a385-4809-89a3-0f3af48865f9) |
+| Prism Pulse Rings | [@moonshot](https://21st.dev/@moonshot) | [21st.dev](https://21st.dev/community/shaders/prism-pulse-rings-45cdc214-670d-4fdf-b8c8-302d470fd62a) |
+| Prism Bokeh Field | [@moonshot](https://21st.dev/@moonshot) | [21st.dev](https://21st.dev/community/shaders/prism-bokeh-field-7d7821f1-c411-4011-bbf5-5118d22afa78) |
+| Parallel Waves | [@serafimcloud](https://21st.dev/@serafimcloud) | [21st.dev](https://21st.dev/community/shaders/parallel-waves-4115aa50-09dd-44e5-aae3-1fac57f74317) |
+| Prism Ribbon Flow | [@moonshot](https://21st.dev/@moonshot) | [21st.dev](https://21st.dev/community/shaders/prism-ribbon-flow-904b4e75-2f3a-4226-be15-97bc65f0d50f) |
+| Toxic Eclipse | [@yaoztorun](https://21st.dev/@yaoztorun) | [21st.dev](https://21st.dev/community/shaders/toxic-eclipse-9b0dd16e-234b-487c-aadb-083209306ecb) |
+| Smoke, Silk | made with the 21st.dev Shader Builder | [21st.dev](https://21st.dev/community/shaders) |
