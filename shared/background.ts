@@ -1,3 +1,4 @@
+import { shaderSchema } from "./shaders";
 import { defineRpc, defineSettings } from "@getpaseo/plugin";
 import { z } from "zod";
 
@@ -14,6 +15,8 @@ export const backgroundSettings = defineSettings({
   version: 1,
   schema: z.object({
     enabled: z.boolean().default(true),
+    shader: shaderSchema.nullable().optional(),
+    lastShader: shaderSchema.optional(),
     /** Langue de l'écran de réglages : auto (celle de Paseo), français ou anglais. */
     language: z.enum(["auto", "fr", "en"]).default("auto"),
     /** Chemin de l'image sur la machine du daemon (absolu ou avec ~). Vide : l'image fournie avec le plugin. */
@@ -53,6 +56,7 @@ export const backgroundSettings = defineSettings({
 
 export const backgroundView = z.object({
   enabled: z.boolean(),
+  shader: shaderSchema.nullable().optional(),
   /**
    * Le fichier à afficher (image ou vidéo), téléchargé ensuite par morceaux avec mediaChunk ;
    * null s'il n'a pas pu être lu. key identifie le fichier (chemin, date, taille).
@@ -90,7 +94,7 @@ export type BackgroundView = z.infer<typeof backgroundView>;
 
 export const getBackground = defineRpc({
   name: "background.get",
-  input: z.object({ portrait: z.boolean().default(false) }),
+  input: z.object({ portrait: z.boolean().default(false), screen: z.object({ width: z.number().int().min(1).max(32768), height: z.number().int().min(1).max(32768) }).optional() }),
   output: backgroundView,
 });
 
@@ -146,4 +150,10 @@ export const mediaChunk = defineRpc({
   name: "media.chunk",
   input: z.object({ key: z.string(), index: z.number().int().min(0) }),
   output: z.object({ data: z.string() }),
+});
+
+export const thumbnail = defineRpc({
+  name: "media.thumbnail",
+  input: z.object({ path: z.string(), small: z.boolean() }),
+  output: z.object({ src: z.string().nullable() }),
 });

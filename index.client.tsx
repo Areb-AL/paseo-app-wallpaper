@@ -2,7 +2,7 @@ import type { PluginClientContext, PluginSidebarItemProps } from "@getpaseo/plug
 import { SidebarRow } from "@getpaseo/plugin/client/ui";
 import { BackgroundSettings } from "./client/settings";
 import { setAppLocale, setLastError, setRefresher } from "./client/state";
-import { chunksToObjectUrl, createBackground, isPortraitWindow, isWeb, revokeObjectUrl, watchOrientation } from "./client/web";
+import { decodeChunk, screenPixels, chunksToObjectUrl, createBackground, isPortraitWindow, isWeb, revokeObjectUrl, watchOrientation } from "./client/web";
 import { getBackground, mediaChunk, probeLayout, type BackgroundView } from "./shared/background";
 
 // Mise au point : envoie la structure de l'écran dans les logs du plugin (paseo plugin logs app-wallpaper).
@@ -17,45 +17,50 @@ export default function contribute(client: PluginClientContext) {
     setAppLocale("en");
   }
   let alive = true;
-  // Fichier affiché, gardé en mémoire pour ne rien retélécharger quand un réglage change. Un seul à la fois.
-  const downloaded = new Map<string, string>();
-  let loading: Promise<string> | undefined;
-  let loadingKey = "";
+  let revision = 0;
+  let cached: { key: string; url: string } | undefined;
+  let loading: { key: string; promise: Promise<string | undefined> } | undefined;
 
-  const download = async (media: NonNullable<BackgroundView["media"]>) => {
-    const hit = downloaded.get(media.key);
-    if (hit) return hit;
-    if (loading && loadingKey === media.key) return loading;
-    loadingKey = media.key;
-    loading = (async () => {
-      const chunks: string[] = [];
+  const release = () => {
+    loading = undefined;
+    if (cached) revokeObjectUrl(cached.url);
+    cached = undefined;
+  };
+
+  function download(media: NonNullable<BackgroundView["media"]>) {
+    if (cached?.key === media.key) {
+      loading = undefined;
+      return Promise.resolve(cached.url);
+    }
+    if (loading?.key === media.key) return loading.promise;
+
+    const job = { key: media.key, promise: Promise.resolve<string | undefined>(undefined) };
+    loading = job;
+    job.promise = (async () => {
+      const parts: Uint8Array[] = [];
       for (let index = 0; index < media.chunks; index++) {
         const { data } = await client.rpc(mediaChunk, { key: media.key, index });
-        chunks.push(data);
+        if (loading !== job) return;
+        parts.push(decodeChunk(data));
       }
-      const url = chunksToObjectUrl(chunks, media.mime);
-      downloaded.set(media.key, url);
-      while (downloaded.size > 1) {
-        const [oldKey, oldUrl] = downloaded.entries().next().value as [string, string];
-        downloaded.delete(oldKey);
-        revokeObjectUrl(oldUrl);
-      }
+      const url = chunksToObjectUrl(parts, media.mime);
+      if (cached) revokeObjectUrl(cached.url);
+      cached = { key: media.key, url };
       return url;
-    })();
-    try {
-      return await loading;
-    } finally {
-      loading = undefined;
-      loadingKey = "";
-    }
-  };
+    })().finally(() => {
+      if (loading === job) loading = undefined;
+    });
+    return job.promise;
+  }
   let rotationTimer: ReturnType<typeof setTimeout> | undefined;
 
   const refresh = () => {
+    if (!alive || !background.active()) return;
+    const request = ++revision;
     client
-      .rpc(getBackground, { portrait: isPortraitWindow() })
+      .rpc(getBackground, { portrait: isPortraitWindow(), screen: screenPixels() })
       .then((view) => {
-        if (!alive) return;
+        if (!alive || request !== revision) return;
         setLastError(view.error);
         // Rotation : on redemande l'image au moment du prochain changement.
         if (rotationTimer) clearTimeout(rotationTimer);
@@ -63,18 +68,18 @@ export default function contribute(client: PluginClientContext) {
         if (view.nextChangeAt) rotationTimer = setTimeout(refresh, Math.max(1000, view.nextChangeAt - Date.now() + 500));
         if (view.error) console.warn("[app-wallpaper]", view.error);
         // Une autre copie (autre serveur) affiche déjà le fond : rien à télécharger ici.
-        if (!view.enabled || !view.media || !background.active()) {
+        if (view.shader || !view.enabled || !view.media || !background.active()) {
           // Rien à afficher : on libère aussi le fichier gardé en mémoire.
           background.apply(view, "");
-          for (const url of downloaded.values()) revokeObjectUrl(url);
-          downloaded.clear();
+          release();
           return;
         }
         return download(view.media).then((url) => {
-          if (alive) background.apply(view, url);
+          if (alive && request === revision && url) background.apply(view, url);
         });
       })
       .catch((error: unknown) => {
+        if (!alive || request !== revision) return;
         setLastError(error instanceof Error ? error.message : String(error));
         console.warn("[app-wallpaper] fond indisponible", error);
       });
@@ -105,7 +110,6 @@ export default function contribute(client: PluginClientContext) {
     removeSettings();
     removeSidebar();
     background.stop();
-    for (const url of downloaded.values()) revokeObjectUrl(url);
-    downloaded.clear();
+    release();
   };
 }

@@ -1,3 +1,5 @@
+import { currentShader } from "../shared/shaders";
+import { preview, prune } from "./preview";
 import type { PluginSettings } from "@getpaseo/plugin/server";
 import { readFileSync } from "node:fs";
 import { open, stat } from "node:fs/promises";
@@ -51,7 +53,7 @@ function pluginDir(): string | undefined {
   }
 }
 
-function resolveImage(setting: string): string | undefined {
+export function resolveImage(setting: string): string | undefined {
   const raw = setting.trim();
   if (!raw) {
     const dir = pluginDir();
@@ -65,7 +67,7 @@ function resolveImage(setting: string): string | undefined {
 /** Fichiers récemment décrits, pour servir leurs morceaux : clé → chemin (quelques entrées). */
 const known = new Map<string, string>();
 
-async function describeMedia(path: string): Promise<NonNullable<BackgroundView["media"]>> {
+async function describeMedia(path: string, screen?: { width: number; height: number }): Promise<NonNullable<BackgroundView["media"]>> {
   const mime = MIME[extname(path).toLowerCase()];
   if (!mime) throw new Error("aw:unsupported_format|" + path);
   const info = await stat(path).catch(() => {
@@ -74,6 +76,16 @@ async function describeMedia(path: string): Promise<NonNullable<BackgroundView["
   if (!info.isFile()) throw new Error("aw:not_a_file|" + path);
   if (info.size > MAX_BYTES) throw new Error("aw:too_large|" + path);
   const key = path + ":" + info.mtimeMs + ":" + info.size;
+  if (screen && mime === "image/png" && info.size > 4 * 1024 * 1024) {
+    const copy = await preview(paseoHome(), path, key, screen);
+    if (copy !== path) {
+      const media = await describeMedia(copy).catch(() => null);
+      if (media) {
+        void prune(paseoHome(), () => new Set(known.values())).catch(() => {});
+        return media;
+      }
+    }
+  }
   known.delete(key);
   known.set(key, path);
   while (known.size > 6) known.delete(known.keys().next().value as string);
@@ -101,7 +113,7 @@ export async function readMediaChunk({ key, index }: { key: string; index: numbe
   }
 }
 
-export async function readBackground(settings: Settings, wantPortrait = false): Promise<BackgroundView> {
+export async function readBackground(settings: Settings, wantPortrait = false, screen?: { width: number; height: number }): Promise<BackgroundView> {
   const state = await settings.read();
   if (state.status !== "ready") throw new Error("aw:settings_invalid|");
   const values = state.values;
@@ -124,6 +136,9 @@ export async function readBackground(settings: Settings, wantPortrait = false): 
     galleryIndex: null as number | null,
     nextChangeAt: null as number | null,
   };
+  if (values.shader) {
+    return { ...base, ...currentShader(values.shader, Date.now()), media: null, error: null };
+  }
   const portrait = wantPortrait && values.portraitImagePath.trim() !== "";
   base.portrait = portrait;
   let chosen = portrait ? values.portraitImagePath : values.imagePath;
@@ -139,7 +154,7 @@ export async function readBackground(settings: Settings, wantPortrait = false): 
   const path = resolveImage(chosen);
   if (!path) return { ...base, media: null, error: "aw:plugin_dir_missing|" };
   try {
-    const media = await describeMedia(path);
+    const media = await describeMedia(path, values.enabled ? screen : undefined);
     return { ...base, media, error: null };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

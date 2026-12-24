@@ -19,3 +19,14 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+
+Third-party shaders
+
+The license above does not apply to the community shaders published on
+21st.dev and bundled with this plugin (shared/community.ts, shared/packed.ts and the violet, smoke and silk entries of shared/catalog.ts,
+and their previews in client/shaderThumbs.ts). They remain the property of
+their respective authors, are used under the 21st.dev terms
+(https://21st.dev/terms) and are credited, with a link to each original page,
+in README.md under "Shader credits".
