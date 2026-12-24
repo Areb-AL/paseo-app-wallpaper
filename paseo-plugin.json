@@ -1,18 +1,19 @@
 {
   "id": "app-wallpaper",
   "name": "App Wallpaper",
-  "description": "Puts an image behind the Paseo app, with adjustable gradients and veils so the sidebar, the composer and side panels stay readable.",
+  "description": "Puts an image, a video or an animated shader behind the Paseo app, with adjustable gradients and veils so the sidebar, the composer and side panels stay readable.",
   "media": [
     "screenshots/1-accueil.jpg",
-    "screenshots/2-conversations.jpg",
-    "screenshots/3-reglages.jpg"
+    "screenshots/2-ultrawide.jpg",
+    "screenshots/3-shaders.jpg",
+    "screenshots/4-images.jpg"
   ],
   "requirements": {
     "paseo": ">=0.15.2"
   },
   "translations": {
     "fr": {
-      "description": "Met une image en fond de l'application Paseo, avec des dégradés et des voiles réglables pour garder la barre latérale, la zone d'écriture et les panneaux lisibles."
+      "description": "Met une image, une vidéo ou un shader animé en fond de l'application Paseo, avec des dégradés et des voiles réglables pour garder la barre latérale, la zone d'écriture et les panneaux lisibles."
     }
   }
 }

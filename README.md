@@ -13,13 +13,20 @@
 
 </div>
 
-App Wallpaper is a [Paseo](https://paseo.sh) plugin that puts any image — photo, artwork, animated GIF —
-behind the whole app. Instead of baking shadows into your picture, it lays smart, adjustable layers on
+App Wallpaper is a [Paseo](https://paseo.sh) plugin that puts any image — photo, artwork, animated GIF,
+video — or a live animated shader behind the whole app. Instead of baking shadows into your picture, it lays smart, adjustable layers on
 top: gradients that follow the real size of the sidebar, the composer and the side panels, plus a veil
 for long chats. Swap the image whenever you like; the readability stays.
 
 ## ✨ Features
 
+- **Animated shaders** — 25 live WebGL backgrounds, 20 of them community recipes from
+  [21st.dev](https://21st.dev/community/shaders), in a gallery with color filters, favorites and rotation.
+- **Import from 21st.dev** — click *Copy prompt* on a 21st.dev shader and paste it into the plugin:
+  it joins your gallery, no account or API key needed.
+- **Easy on the GPU** — one shared engine caps the frame rate and resolution, slows down on battery,
+  and pauses when Paseo is hidden or in the background.
+- **Visual library** — the settings show your images, gallery and shaders as previews, in four tabs.
 - **Any image, untouched** — JPG, PNG, WebP, animated GIF, MP4 or WebM video, up to 200 MB. The file is never edited.
 - **Layout-aware gradients** — left, right and bottom gradients sized to the *actual* sidebar,
   right panel and composer, and they follow you when you resize them.
@@ -43,49 +50,50 @@ for long chats. Swap the image whenever you like; the readability stays.
 - **Pick a file** — choose the image with your device's file picker; no path to type.
 - **One click away** — an *App Wallpaper* entry in the sidebar opens the settings.
 
-### Animated backgrounds
+## 🌌 Animated shaders
 
-Open **App Wallpaper → Animated backgrounds → Browse shaders**. Browse 25 local shaders, including 20 community recipes from [21st.dev](https://21st.dev/community/shaders). Filter by color or favorites. Selecting a tile previews the original palette. Use the dropdown to keep a custom palette while switching. Only the selected preview animates. No 21st account or network request is needed at runtime.
+Open **App Wallpaper → Shaders**. Every shader is bundled with the plugin, so the gallery works offline
+and only the selected one is rendered.
 
-Click the preview to enlarge it. Automatic follows the window aspect ratio. The other formats simulate different screens in the preview only. Smoke reacts to pointer movement. Choose a zoom level (100% uses the original recipe), palette, speed and frame rate, then select **Apply**. The preview runs at up to 15 FPS. Every preset shares the same scheduler. New configurations default to 15 FPS at up to 0.52 MP on AC power. At 30 and 60 FPS the resolution decreases to keep the pixel budget constant. Battery power, unknown power status or manual energy saver limits rendering to 10 FPS at 0.29 MP. Use **Slow down after** to choose 10 seconds, 30 seconds, 1, 2 or 5 minutes, or **Never** (default) to maintain the active frame rate. After the selected idle delay, the cap drops to 4 FPS on AC or 2 FPS in energy saver. Hidden and unfocused windows pause. Reduced motion displays a still frame. A visible preview pauses the wallpaper behind it. A static gradient is available without WebGL.
+- **Browse** — filter by color family, *My imports* or *Favorites*. Click a tile to preview it, click the
+  preview to enlarge it, and simulate other screen formats (16:9, 16:10, 21:9, 32:9).
+- **Tune** — zoom, palette (original or one of four presets), speed and frame rate, then **Apply**.
+  **Restore** brings back your previous image, gallery or video.
+- **Rotate** — switch shader every 1 min to every day, through your favorites or the whole catalog,
+  the same one on every device at the same time.
+- **Import** — on 21st.dev, open a shader and click **Copy prompt**. In the plugin, click
+  **+ Import shader**, paste, check the still preview, name it and **Add to my gallery** (up to 50 imports).
+  The pasted code is never run: the plugin recognizes effects it already bundles and keeps only their
+  validated settings (colors, speed, shape…). Shaders built on an unknown effect are refused.
 
-Rotation follows the clock across devices. With no favorites it cycles through the entire catalog, otherwise select at least two favorites. **Restore** switches back to the previous image, gallery or video while retaining applied shader preferences.
+### Power use
 
-To run the optional rendering tests with Chrome installed, run `npm install --no-save --package-lock=false esbuild playwright` and `node tests/shaders.cjs` from the plugin directory.
+Shaders are drawn by the GPU, so they cost more than a still image. A single scheduler keeps every shader in check:
 
-### Adding a shader
+| Situation | Limit |
+| --- | --- |
+| Default, on AC power | 15 FPS (30 or 60 available) |
+| On battery, unknown power status, or *Energy saver* on | 10 FPS, lower resolution |
+| Idle (optional *Slow down after*, off by default) | 4 FPS, 2 FPS in energy saver |
+| Window hidden or not focused | Paused |
+| A preview is open | Wallpaper paused behind it |
 
-Add a stable key to `shared/catalog.ts`. Import your WebGL1 fragment string there. The picker, favorites, rotation and power controls use this registry automatically. For a simple shader, follow this example inside the catalog object.
+At 30 and 60 FPS the resolution drops to keep the same pixel budget. With *Reduce motion* turned on in
+the system, a still frame is shown. Without WebGL, a static gradient is used.
 
-```ts
-mist: {
-  name: "Mist",
-  colors: ["071731", "153253", "358994", "CEF5EE"],
-  fragment: `precision mediump float;
-    uniform vec4 u_scene;
-    uniform vec3 u_colors[4];
-    void main() {
-      vec2 p = (gl_FragCoord.xy - 0.5 * u_scene.xy) / (u_scene.y * u_scene.w);
-      float t = u_scene.z;
-      float wave = 0.5 + 0.5 * sin(p.x * 4.0 + t + sin(p.y * 5.0 - t));
-      gl_FragColor = vec4(mix(u_colors[0], u_colors[2], wave), 1.0);
-    }`,
-},
-```
+### Lighter images on macOS
 
-For 21st.dev recipes, use the packed vectors and optional pointer settings shown in Smoke. Keep all rendering and listeners in the shared engine. Run `npm run typecheck` and `paseo plugin reload app-wallpaper` after adding the entry.
-
-### Memory use on macOS
-
-For opaque 8-bit RGB PNGs over 4 MiB, the Mac hosting Paseo uses sips to create a quality-92 JPEG sized for the display, with extra room for motion. The original stays untouched. The sharpness indicator measures the displayed copy. Animated or transparent PNGs keep their original format. If conversion fails, the plugin serves the original.
-
-Copies are stored under `$PASEO_HOME/cache/app-wallpaper` (by default `~/.paseo/cache/app-wallpaper`). Recent copies can remain after a wallpaper is removed. You can clear this folder while the plugin is stopped.
+For opaque PNGs over 4 MB, the Mac running the Paseo daemon makes a screen-sized JPEG copy with
+`sips` (stored in `$PASEO_HOME/cache/app-wallpaper`) and serves that instead. The original file is
+never modified; animated or transparent PNGs are served as they are.
 
 ## 📸 Screenshots
 
-| Chats, Kanban and side panels | Settings |
+![On a 32:9 ultrawide monitor](screenshots/2-ultrawide.jpg)
+
+| Shader gallery | Images |
 | --- | --- |
-| ![Chats, Kanban and side panels](screenshots/2-conversations.jpg) | ![Settings](screenshots/3-reglages.jpg) |
+| ![Shader gallery](screenshots/3-shaders.jpg) | ![Images tab](screenshots/4-images.jpg) |
 
 ## 🚀 Getting started
 
@@ -122,7 +130,8 @@ paseo plugin remove app-wallpaper   # also deletes its settings
 
 ## 🎛️ Usage
 
-Open **App Wallpaper** in the sidebar (or *Settings → Plugins → App Wallpaper*).
+Open **App Wallpaper** in the sidebar (or *Settings → Plugins → App Wallpaper*). On desktop and web,
+the settings are split into four tabs: **Images**, **Gallery**, **Shaders** and **Settings**.
 
 | Setting | What it does |
 | --- | --- |
@@ -140,6 +149,8 @@ Open **App Wallpaper** in the sidebar (or *Settings → Plugins → App Wallpape
 | **Gallery** | Add images (**Browse…** or the main image), choose how often they change, skip with *Next image*. |
 | **Portrait image** | Optional image for windows taller than wide, with its own **Browse…** button. |
 | **Image veil** | Darkens the whole image so chat text stays legible. |
+| **Shaders** | Pick, tune, import and rotate animated backgrounds (see above). |
+| **Frame rate / Energy saver / Slow down after** | Power limits for shaders. |
 
 ### Pick an image that stays sharp
 
@@ -175,6 +186,10 @@ is an independent project, not affiliated with Chat Polish.
   Large panels that are not a chat get the side-panel veil. Dialogs, menus, message cards and the
   composer keep their own background.
 - Settings are stored by Paseo on the daemon host (`defineSettings`) and shared by every connected app.
+- `client/shader.ts` draws the selected shader on a full-window WebGL1 canvas;
+  `client/shaderPower.ts` is the single scheduler that applies the frame-rate and power limits.
+- `shared/catalog.ts` lists the bundled shaders; `client/importPrompt.ts` turns a pasted 21st.dev
+  prompt into validated settings for one of them.
 
 
 ## ⚠️ Limitations
@@ -206,6 +221,38 @@ paseo plugin reload app-wallpaper
 paseo plugin logs app-wallpaper
 ```
 
+Optional rendering tests (need Chrome):
+
+```bash
+npm install --no-save --package-lock=false esbuild playwright
+node tests/import.cjs && node tests/shaders.cjs
+```
+
+### Adding a shader
+
+Add an entry with a stable key to `shared/catalog.ts`; the gallery, favorites, rotation and power
+limits pick it up automatically. Then assign its color family in `client/ShaderGallery.tsx` and run
+`node tests/thumbnails.cjs` to regenerate the still previews.
+
+```ts
+mist: {
+  name: "Mist",
+  colors: ["071731", "153253", "358994", "CEF5EE"],
+  fragment: `precision mediump float;
+    uniform vec4 u_scene;
+    uniform vec3 u_colors[4];
+    void main() {
+      vec2 p = (gl_FragCoord.xy - 0.5 * u_scene.xy) / (u_scene.y * u_scene.w);
+      float t = u_scene.z;
+      float wave = 0.5 + 0.5 * sin(p.x * 4.0 + t + sin(p.y * 5.0 - t));
+      gl_FragColor = vec4(mix(u_colors[0], u_colors[2], wave), 1.0);
+    }`,
+},
+```
+
+For 21st.dev recipes, reuse the packed uniforms shown in *Smoke* and *Silk*. Keep every render loop
+and listener in the shared engine.
+
 Work happens on the `dev` branch; `main` only moves at releases, so installs from GitHub
 (`paseo plugin update`) always get a finished version.
 
@@ -225,6 +272,5 @@ screenshot when something looks wrong.
 
 [MIT](LICENSE) © Areb ([@Areb-AL](https://github.com/Areb-AL))
 
-Community sources and author credits are listed in `shared/community.ts`. After adding a preset, assign its color family in `client/ShaderGallery.tsx` and run `node tests/thumbnails.cjs` to regenerate the static WebP previews.
-
-Use **Import shader** to paste the full **Copy prompt** text from 21st.dev. The importer matches supported packed WebGL1 effects against bundled shaders and stores only validated settings (up to 50 imports). Custom GLSL and JavaScript are never executed from pasted text. Review the still image, name the shader, then add it to the gallery. Select **Apply** to change the wallpaper. Thumbnails are cached on the device and fall back to the palette when unavailable.
+Bundled community shaders come from [21st.dev](https://21st.dev/community/shaders); each one is
+credited to its author in `shared/catalog.ts` and `shared/community.ts`, with a link to its page.
